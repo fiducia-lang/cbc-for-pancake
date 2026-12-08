@@ -74,7 +74,7 @@ Definition evaluates_to_def:
 End
 
 Theorem evaluates_to_const[simp]:
-  ∀s. evaluates_to (Const val) (ValWord val) s
+  ∀s. evaluates_to (Const i) (ValWord (i2w i)) s
 Proof
   rw[evaluates_to_def,eval_def]
 QED
@@ -114,7 +114,7 @@ Proof
 QED
 
 Definition has_kvar_vw_def:
-  has_kvar_vw vk v s ⇔ ∃w. lookup_kvar s vk v = SOME (ValWord w)
+  has_kvar_vw vk v s ⇔ ∃w. lookup_kvar vk v s = SOME (ValWord w)
 End
 
 Theorem has_kvar_vw_ffi_eq:
@@ -131,13 +131,6 @@ Definition var_eq_def:
   var_eq k v e s ⇔ case k of
                    | Local  => FLOOKUP s.locals  v = eval s e
                    | Global => FLOOKUP s.globals v = eval s e
-End
-        
-Definition valid_value_def:
-  valid_value k v e s ⇔ let value = THE (eval s e) in
-                        case k of
-                        | Local  => is_valid_value s.locals  v value
-                        | Global => is_valid_value s.globals v value
 End
 
 Definition subst_def:

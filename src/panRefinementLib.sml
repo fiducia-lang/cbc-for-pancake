@@ -22,7 +22,7 @@ fun parse q =
     val code = quote_to_strings q |> String.concatWith "\n" |> fromMLstring
   in
     (rhs o concl o EVAL o (inst_ty [``:'a`` |-> ``:64``]) o rhs o concl) (EVAL ``case ((HD o OUTL o panPtreeConversion$parse_topdecs_to_ast) ^code) of
-                                                                                 | Function f => (f.params,drop_annot f.body)``)
+                                                                                 | Function f => (f.params,drop_annot f.body,f.return)``)
   end
 
 val pred_simp_tac = fn more => simp_tac
@@ -49,17 +49,19 @@ val apply_dec = qmatch_goalsub_abbrev_tac ‘(HoareC P Q) refine (PanC (Dec v sh
                     irule refine_monotonic_dec >> unabbrev_all_tac >> pred_simp_tac [finite_mapTheory.FLOOKUP_DEF,
                                                                                      panPredicateTheory.var_eq_def,
                                                                                      panSemTheory.eval_def]
-                                               >> qmatch_goalsub_abbrev_tac ‘(HoareC P Q) refine (PanC _)’];
+                                               >> qmatch_goalsub_abbrev_tac ‘(HoareC P Q) refine (PanC _)’]
+                >> rw[evaluates_shape_def]
+		>> rw[eval_def];
 
 val apply_assign = irule assign_refinement_rule
                    >> unabbrev_all_tac
-		   >> rw[panPredicateTheory.valid_value_def,panSemTheory.eval_def,panSemTheory.is_valid_value_def,
-			 panPredicateTheory.evaluates_def,wordLangTheory.word_op_def,wordLangTheory.word_sh_def,
+		   >> rw[panSemTheory.eval_def,panSemTheory.is_valid_value_def,
+			 panPredicateTheory.evaluates_def,wordSemTheory.word_op_def,wordSemTheory.word_sh_def,
 			 panPredicateTheory.subst_def,panSemTheory.pan_op_def,
 			 finite_mapTheory.FLOOKUP_DEF,pred_setTheory.DELETE_INSERT]
 	           >> gvs[]
 		   >> TRY IF_CASES_TAC
-		   >> gvs[finite_mapTheory.FAPPLY_FUPDATE_THM,panLangTheory.size_of_shape_def,panSemTheory.shape_of_def]
+		   >> gvs[finite_mapTheory.FAPPLY_FUPDATE_THM,panLangTheory.size_of_sh_with_ctxt_def,panSemTheory.shape_of_def]
 		   >> TRY (ASM_SET_TAC[]);
 
 val apply_seq = fn tm => qmatch_goalsub_abbrev_tac ‘(HoareC P Q) refine (PanC (Seq subprogL subprogR))’
@@ -87,7 +89,7 @@ val apply_if = qmatch_goalsub_abbrev_tac ‘(HoareC P Q) refine (PanC (If e subp
                >- (irule if_refinement_rule
 	           >> unabbrev_all_tac
 		   >> gvs[evaluates_to_word_def,eval_def,finite_mapTheory.FLOOKUP_DEF,finite_mapTheory.FAPPLY_FUPDATE_THM,
-		          wordLangTheory.word_op_def,asmTheory.word_cmp_def]
+		          wordSemTheory.word_op_def,asmTheory.word_cmp_def]
 		   >> rw[]
 		   >> gvs[]
 		   >> TRY (BasicProvers.FULL_CASE_TAC >> gvs[])
@@ -109,7 +111,7 @@ val apply_shmemload = fn ffi => irule shmemload_refinement_rule
                                 >> rw (ffi :: [panWeakestPreconditionTheory.hoareFFI_def,ffiTheory.call_FFI_def,panSemTheory.nb_op_def,
 				               panSemTheory.set_kvar_def,panSemTheory.set_var_def,
 					       pred_setTheory.DELETE_INSERT,finite_mapTheory.FAPPLY_FUPDATE_THM,
-					       wordLangTheory.word_op_def]);
+					       wordSemTheory.word_op_def]);
                                  
 val apply_shmemstore = fn ffi => irule shmemstore_refinement_rule
                                  >> unabbrev_all_tac
@@ -118,18 +120,19 @@ val apply_shmemstore = fn ffi => irule shmemstore_refinement_rule
 				 >> TRY IF_CASES_TAC
                                  >>~- ([`THE NONE`],ASM_SET_TAC[])
 				 >> rw(ffi :: [panWeakestPreconditionTheory.hoareFFI_def,ffiTheory.call_FFI_def,panSemTheory.nb_op_def,
-				               wordLangTheory.word_op_def]);
+				               wordSemTheory.word_op_def]);
 
 val apply_return = irule return_refinement_rule
                    >> unabbrev_all_tac
 		   >> rw[panPredicateTheory.the_eval_def,
 			 panSemTheory.eval_def,
-			 panPredicateTheory.evaluates_def,wordLangTheory.word_op_def,wordLangTheory.word_sh_def,
+			 panPredicateTheory.evaluates_def,wordSemTheory.word_op_def,wordSemTheory.word_sh_def,
 			 finite_mapTheory.FLOOKUP_DEF,pred_setTheory.DELETE_INSERT]
 	           >> gvs[panSemTheory.empty_locals_def]
 		   >> TRY IF_CASES_TAC
-		   >> gvs[finite_mapTheory.FAPPLY_FUPDATE_THM,panLangTheory.size_of_shape_def,panSemTheory.shape_of_def]
+		   >> gvs[finite_mapTheory.FAPPLY_FUPDATE_THM,panLangTheory.size_of_sh_with_ctxt_def,panSemTheory.shape_of_def]
 		   >> TRY (ASM_SET_TAC[])
 end;
 
 
+Test

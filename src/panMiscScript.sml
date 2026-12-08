@@ -29,7 +29,7 @@ Definition signature_def:
 End
         
 Definition code_def:
-  code = SND
+  code (params,body,ret) = body
 End
         
 Definition fun_contract_def:

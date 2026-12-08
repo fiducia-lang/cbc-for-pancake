@@ -1,0 +1,6 @@
+name = "cbc4pancake"
+
+holpath = "CBC4PANCAKEDIR"
+
+[projects.cakeml]
+path = "../environment/cakeml"

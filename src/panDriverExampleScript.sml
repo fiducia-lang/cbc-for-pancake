@@ -67,7 +67,7 @@ Definition uart_ffi_def:
                                                        else
                                                          Oracle_final FFI_failed)
                                                        | _    => Oracle_final FFI_failed)
-                                                   | (ExtCall "microkit_irq_ack") => (case (conf,data) of
+                                                   | (ExtCall microkit_irq_ack) => (case (conf,data) of
                                                        | ([w],[]) => Oracle_return state data
                                                        | _        => Oracle_final FFI_failed)
                                                    | _ => Oracle_final FFI_failed
@@ -75,16 +75,16 @@ End
 
 
 (* Resulting Functions *)
-val fun_get_bits = parse ‘
-fun get_bits(1 register, 1 bitmask) {
+val fun_get_bits = parse
+‘fun get_bits(1 register, 1 bitmask) {
     var value = 0;
     !ld32 value, register;
     return value & bitmask;
 }
 ’;
 
-val fun_set_bits = parse ‘
-fun set_bits(1 register, 1 bitmask, 1 bit) {
+val fun_set_bits = parse
+‘fun set_bits(1 register, 1 bitmask, 1 bit) {
     var value = 0;
     !ld32 value, register;
 
@@ -99,20 +99,20 @@ fun set_bits(1 register, 1 bitmask, 1 bit) {
 }
 ’;
         
-val fun_set_transmit_interrupt = parse ‘
-fun set_transmit_interrupt(1 transmit_interrupt) {
+val fun_set_transmit_interrupt = parse
+‘fun set_transmit_interrupt(1 transmit_interrupt) {
     return set_bits(aux_base_vaddr + 68, 1, transmit_interrupt);
 }
 ’;
 
-val fun_set_receive_interrupt = parse ‘
-fun set_receive_interrupt(1 receive_interrupt) {
+val fun_set_receive_interrupt = parse
+‘fun set_receive_interrupt(1 receive_interrupt) {
     return set_bits(aux_base_vaddr + 68, (1 << 1), receive_interrupt);
 }
 ’;
 
-val fun_putc = parse ‘
-fun putc(1 char) {
+val fun_putc = parse
+‘fun putc(1 char) {
     var aux_mu_lsr_reg = 0;
     while (!(aux_mu_lsr_reg & (1 << 5))) {
         !ld32 aux_mu_lsr_reg, aux_base_vaddr + 84;
@@ -122,8 +122,8 @@ fun putc(1 char) {
 }
 ’;
 
-val fun_puts = parse ‘
-fun puts(1 buffer) {
+val fun_puts = parse
+‘fun puts(1 buffer) {
     var char = 0;
     !ld8 char, buffer;
 
@@ -137,8 +137,8 @@ fun puts(1 buffer) {
 }
 ’;
         
-val fun_main = parse ‘
-fun main() {
+val fun_main = parse
+‘fun main() {
     aux_base_vaddr = lds 1 @base;
     aux_len = lds 1 (@base + @biw);
     write_buffer_vaddr = lds 1 (@base + @biw * 2);
@@ -151,8 +151,8 @@ fun main() {
 }
 ’;
 
-val fun_notified = parse ‘
-export fun notified(1 channel) {
+val fun_notified = parse
+‘export fun notified(1 channel) {
     if (channel == 1) {
         puts(write_buffer_vaddr);
     } else {
@@ -258,7 +258,8 @@ Proof
       >> simp[uart_ffi_def,registers_def,IN_DEF]
       >> gvs[has_kvar_vw_def,lookup_kvar_def,rich_listTheory.FRONT_APPEND]
       >| [disj1_tac, disj2_tac]
-      >> qexists ‘word_to_bytes (w2w (s.ffi.ffi_state.registers ' reg) : word64) F’ >> gvs[])
+      >> qexists ‘word_to_bytes (w2w (s.ffi.ffi_state.registers ' reg) : word64) F’ >> gvs[]
+      >> rw[integer_wordTheory.i2w_def])
   >> apply_return
   >> qexists ‘b’
   >> gvs[uart_globals_locals_eq,uart_globals_io_events_eq]
@@ -300,7 +301,7 @@ Proof
                       >> gvs[uart_globals_def,has_kvar_vw_def,lookup_kvar_def]
                       >- ASM_SET_TAC[]
                       >- (rpt disj1_tac >> qexists ‘reg’ >> simp[registers_def,IN_DEF])
-                      >- (simp[uart_ffi_def,registers_def,IN_DEF]))
+                      >- (simp[uart_ffi_def,registers_def,IN_DEF] >> rw[integer_wordTheory.i2w_def]))
   >> Cases_on ‘bit = 0w’
   >| [apply_seq ‘M = (λs. P (s with locals := s.locals |+ ((strlit "value"),
                           ValWord (w2w (ffi_pre_state.registers ' reg)))) ∧
@@ -308,7 +309,7 @@ Proof
       apply_seq ‘M = (λs. P (s with locals := s.locals |+ ((strlit "value"),
                           ValWord (w2w (ffi_pre_state.registers ' reg)))) ∧
                           (FLOOKUP s.locals (strlit "value")) = SOME (ValWord (mask || w2w (ffi_pre_state.registers ' reg))))’]
-  >>~- ([‘If’],(apply_if >> apply_assign))
+     >>~- ([‘If’],(apply_if >> apply_assign >> gvs[]))
   >> apply_seq ‘M = λs. Q (SOME (Return (ValWord 0w)),empty_locals s)’
   >> gvs[empty_locals_def]
   >>~- ([‘ShMemStore’],(apply_shmemstore uart_ffi_def
@@ -1121,3 +1122,4 @@ Proof
       >> gvs[asmTheory.word_cmp_def,device_ready_def,uart_globals_def,has_kvar_vw_def,lookup_kvar_def])
   >> apply_return
 QED
+

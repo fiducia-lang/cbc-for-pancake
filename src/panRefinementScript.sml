@@ -4,7 +4,7 @@
 
 Theory panRefinement
 Ancestors panSem panProps panPredicate panWeakestPrecondition
-          finite_map[qualified]
+finite_map[qualified]
 Libs BasicProvers
 
 fun elim_cases xs = EVERY (map (fn x => Cases_on x >> gvs[]) xs);
@@ -27,14 +27,14 @@ QED
 
 Datatype:
   Contract = HoareC    (('a, 'ffi) state -> bool) (('a result option # ('a, 'ffi) state) -> bool)
-           | DecC      varname shape ('a panLang$exp) Contract
+           | DecC      varname shape exp Contract
            | SeqC      Contract Contract
-           | IfC       ('a panLang$exp) Contract Contract
-           | WhileC    ('a panLang$exp)
+           | IfC       exp Contract Contract
+           | WhileC    exp
                        (('a, 'ffi) state -> bool)
                        Contract
-           | DecCallC  varname shape funname ('a panLang$exp list) Contract
-           | PanC      ('a panLang$prog)
+           | DecCallC  varname shape funname (exp list) Contract
+           | PanC      prog
 End
 
 Definition sat_def[simp]:
@@ -162,7 +162,7 @@ Proof
   Induct_on ‘l’
   >> gvs[IN_DEF]
 QED
-
+        
 Theorem varnotset_eval_thm:
   ∀P src v.
   P ⇛ (λs. v ∉ FDOM s.locals) ∧
@@ -180,10 +180,28 @@ Proof
   >> rpt (pop_assum $ mp_tac)
   >> qid_spec_tac ‘src’
   >> qid_spec_tac ‘s’
-  >> recInduct eval_ind    
+  >> recInduct eval_ind
   >> rw[]
-  >> gvs[panLangTheory.var_exp_def,eval_def,finite_mapTheory.FLOOKUP_DEF,IN_DEF,AllCaseEqs()]
+  >> gvs[panLangTheory.var_exp_def,eval_def,finite_mapTheory.FLOOKUP_DEF,alistTheory.ALOOKUP_def,IN_DEF,AllCaseEqs()]
   >>~- ([‘eval _ _ = NONE ∨ _’],(Cases_on ‘eval s e1’ >> gvs[] >> Cases_on ‘x’ >> gvs[]))
+  >>~- ([‘UNZIP _’],
+        gvs[listTheory.UNZIP_MAP]
+        >> Cases_on ‘ALOOKUP s.structs nm’
+        >> rw[]
+        >> ‘OPT_MMAP (eval s) (MAP SND eflds) = NONE’ suffices_by gvs[]
+        >> ‘MEM v (FLAT (MAP var_exp (MAP SND eflds)))’ by gvs[IN_DEF]
+        >> gvs[listTheory.MEM_FLAT,listTheory.MEM_MAP]
+        >> rename1 ‘MEM y eflds’
+        >> ‘eval s (SND y) = NONE’ by (first_x_assum irule
+                                         >> rw[]
+                                         >> irule MEM_IN_LIST_TO_SET
+                                         >> gvs[listTheory.MEM_MAP]
+                                         >> metis_tac[])
+        >> spose_not_then assume_tac
+        >> gvs[GSYM optionTheory.IS_SOME_EQ_NOT_NONE,listTheory.IS_SOME_OPT_MMAP,
+               listTheory.EVERY_MAP,listTheory.EVERY_MEM]
+        >> first_x_assum drule
+        >> gvs[])
   >> Induct_on ‘es’
   >> rw[]
   >- (‘eval s h = NONE’ suffices_by gvs[]
@@ -196,7 +214,7 @@ Proof
   >- (‘eval s h = NONE’ suffices_by gvs[]
       >> first_x_assum $ irule
       >> gvs[MEM_IN_LIST_TO_SET])
-  >- (‘set (FLAT (MAP (λa. var_exp a) es)) v’ by gvs[MEM_IN_LIST_TO_SET]
+  >- (‘set (FLAT (MAP var_exp es)) v’ by gvs[MEM_IN_LIST_TO_SET]
       >> gvs[]
       >> Cases_on ‘eval s h’
       >> gvs[]
@@ -205,7 +223,7 @@ Proof
       >> Cases_on ‘w’
       >> gvs[]
       >> Cases_on ‘op’
-      >> gvs[wordLangTheory.word_op_def,AllCaseEqs()]
+      >> gvs[wordSemTheory.word_op_def,AllCaseEqs()]
       >> Cases_on ‘es’
       >> gvs[listTheory.OPT_MMAP_def]
       >- (qpat_x_assum ‘eval s h' = _’ $ mp_tac >> ‘eval s h' = NONE’ suffices_by gvs[] >> first_x_assum $ irule >> gvs[MEM_IN_LIST_TO_SET])
@@ -216,7 +234,7 @@ Proof
       >> gvs[MEM_IN_LIST_TO_SET])
   >- (Cases_on ‘eval s h’
       >> gvs[]
-      >> ‘set (FLAT (MAP (λa. var_exp a) es)) v’ by gvs[MEM_IN_LIST_TO_SET]
+      >> ‘set (FLAT (MAP var_exp es)) v’ by gvs[MEM_IN_LIST_TO_SET]
       >> gvs[]
       >> Cases_on ‘x’
       >> gvs[]
@@ -224,7 +242,7 @@ Proof
       >> gvs[]
       >> Cases_on ‘op’
       >> gvs[]
-      >> Cases_on ‘MAP (λw. case w of ValWord n => n | Struct v1 => ARB) ws’
+      >> Cases_on ‘MAP (λw. case w of ValWord n => n | RStruct v1 => ARB) ws’
       >> gvs[pan_op_def]
       >> Cases_on ‘t’
       >> gvs[pan_op_def]
@@ -256,16 +274,19 @@ End
 
 Theorem dec_refinement_rule:
   P ⇛ (λs. v ∉ FDOM s.locals) ∧
-  P ⇛ evaluates src ⇒
+  P ⇛ evaluates_shape src sh ⇒
   (HoareC P Q) refine
          (DecC v sh src (DecBC P v src Q))
 Proof
   rw[refine_def,IN_DEF]
+  >> ‘P ⇛ evaluates src’ by (gvs[evaluates_shape_def,evaluates_def] >> metis_tac[])
   >> irule ((iffRL o cj 2) wp_is_weakest_precondition)
   >> dxrule_then assume_tac $ ((iffLR o cj 2) wp_is_weakest_precondition)
   >> rw[]
+  >> ‘evaluates src s’ by (gvs[evaluates_shape_def,evaluates_def] >> metis_tac[])
   >> ‘¬MEM v (var_exp src)’ by (irule varnotset_eval_thm >> qexists ‘P’ >> gvs[IN_DEF] >> qexists ‘s’ >> gvs[])
   >> rpt (first_x_assum $ drule_then assume_tac)
+  >> qpat_x_assum ‘_ ⇛ evaluates _’ kall_tac
   >> gvs[wp_dec,subst_def,evaluates_def]
   >> first_x_assum $ qspec_then ‘s with locals := s.locals |+ (v,v')’ assume_tac
   >> ‘s with locals := s.locals \\ v = s’ by gvs[finite_mapTheory.DOMSUB_NOT_IN_DOM,IN_DEF,
@@ -277,16 +298,18 @@ Proof
   >> PairCases_on ‘x’
   >> rw[reset_subst_def,IN_DEF,finite_mapTheory.FLOOKUP_DEF,res_var_def]
 QED
-        
+
 Theorem assign_refinement_rule:
-  P ⇛ evaluates src ∧
-  P ⇛ valid_value k v src ∧
+  P ⇛ (λs. ∃val. evaluates_to src val s ∧ is_valid_value s k v val) ∧
   P ⇛ subst k v src (CURRY Q NONE) ⇒
   (HoareC P Q) refine (PanC (Assign k v src))
 Proof
-  rw[refine_def]
+  rw[refine_def,evaluates_to_def]
   >> irule ((iffRL o cj 2) wp_is_weakest_precondition)
   >> gvs[wp_assign]
+  >> rw[evaluates_def]
+  >> rpt (first_x_assum $ qspec_then ‘s’ assume_tac)
+  >> gvs[]
 QED
 
 Theorem store_refinement_rule:
@@ -511,7 +534,7 @@ QED
 
 Theorem return_refinement_rule:
   P ⇛ evaluates e ∧
-  P ⇛ (λs. size_of_shape (shape_of (the_eval e s)) ≤ 32) ∧
+  P ⇛ (λs. size_of_sh_with_ctxt s.structs (shape_of (the_eval e s)) ≤ 32) ∧
   P ⇛ (λs. Q (SOME (Return (the_eval e s)),empty_locals s)) ⇒
   (HoareC P Q) refine (PanC (Return e))
 Proof
@@ -553,6 +576,7 @@ QED
 Theorem raise_refinement_rule:
   P ⇛ evaluates e ∧
   P ⇛ (λs. has_eshape eid (shape_of (the_eval e s)) s) ∧
+  P ⇛ (λs. size_of_sh_with_ctxt s.structs (shape_of (the_eval e s)) ≤ 32) ∧
   P ⇛ (λs. size_of_shape (shape_of (the_eval e s)) ≤ 32) ∧
   P ⇛ (λs. Q (SOME (Exception eid (the_eval e s)),empty_locals s)) ⇒
   (HoareC P Q) refine (PanC (Raise eid e))
@@ -575,10 +599,10 @@ Proof
 QED
 
 Definition tailcall_contract_def[simp]:
-  tailcall_contract P fname argexps Q s = let (p,lcls) = THE (lookup_code s.code fname (THE (OPT_MMAP (eval s) argexps)))
+  tailcall_contract P fname argexps Q s = let (p,lcls,return_sh) = THE (lookup_code s.code fname (THE (OPT_MMAP (eval s) argexps)))
            in hoare (λs'. s'.locals = lcls ∧ P (s' with <|locals := s.locals; clock := s.clock|>))
                     p
-                    (λ(r,t). r ≠ SOME Continue ∧ r ≠ SOME Break ∧ r ≠ NONE ∧ Q (r,empty_locals t))
+                    (λ(r,t). r ≠ SOME Continue ∧ r ≠ SOME Break ∧ r ≠ NONE ∧ (∀v. r = SOME (Return v) ⇒ shape_of v = return_sh) ∧ Q (r,empty_locals t))
 End
 
 Definition evaluates_all_def[simp]:
@@ -592,10 +616,11 @@ End
 Definition has_function[simp]:
   has_function fname args s ⇔ IS_SOME (lookup_code s.code fname (the_evals args s))
 End
-        
+
 Theorem tailcall_refinement_rule:
   P ⇛ evaluates_all argexps ∧
   P ⇛ has_function fname argexps ∧
+  P ⇛ evaluates_to_sh ∧
   P ⇛ tailcall_contract P fname argexps Q ⇒
   (HoareC P Q) refine (PanC (TailCall fname argexps))
 Proof
@@ -610,24 +635,23 @@ Proof
   >> dxrule_then assume_tac ((iffLR o cj 2) wp_is_weakest_precondition)
   >> disj2_tac
   >> gvs[]
-  >> first_x_assum $ irule
+  >> first_x_assum $ qspec_then ‘dec_clock s with locals := x1’ assume_tac
   >> gvs[dec_clock_def]
-  >> ‘s with <|locals := s.locals; clock := s.clock|> = s’ suffices_by gvs[]
-  >> gvs[state_component_equality]
 QED
 
 Definition assigncall_contract_def[simp]:
-  assigncall_contract P fname argexps k v Q s = let (p,lcls) = THE (lookup_code s.code fname (THE (OPT_MMAP (eval s) argexps)))
+  assigncall_contract P fname argexps k v Q s = let (p,lcls,return_sh) = THE (lookup_code s.code fname (THE (OPT_MMAP (eval s) argexps)))
            in hoare (λs'. s'.locals = lcls ∧ P (s' with <|locals := s.locals; clock := s.clock|>))
                     p
                     (λ(r,t). case r of
-                             | SOME (Return rv)         => is_valid_value (case k of Local => s.locals | Global => s.globals) v rv ∧
+                             | SOME (Return rv)         => is_valid_value s k v rv ∧
+                                                           (∀v. r = SOME (Return v) ⇒ shape_of v = return_sh) ∧
                                                            Q (NONE,set_kvar k v rv (t with locals := s.locals))
                              | SOME (Exception eid exn) => Q (SOME (Exception eid exn),empty_locals t)
                              | SOME (FinalFFI f)        => Q (SOME (FinalFFI f),empty_locals t)
                              | _                        => F)
 End
-        
+
 Theorem assigncall_refinement_rule:
   P ⇛ evaluates_all argexps ∧
   P ⇛ has_function fname argexps ∧
@@ -653,15 +677,16 @@ QED
 
 Definition assigncall_handler_contract_def[simp]:
   assigncall_handler_contract P fname argexps k v (eid,evar,hp) Q s =
-           let (p,lcls) = THE (lookup_code s.code fname (THE (OPT_MMAP (eval s) argexps)))
+           let (p,lcls,return_sh) = THE (lookup_code s.code fname (THE (OPT_MMAP (eval s) argexps)))
            in hoare (λs'. s'.locals = lcls ∧ P (s' with <|locals := s.locals; clock := s.clock|>))
                     p
                     (λ(r,t). case r of
-                             | SOME (Return rv)          => is_valid_value (case k of Local => s.locals | Global => s.globals) v rv ∧
+                             | SOME (Return rv)          => is_valid_value s k v rv ∧
+                                                            (∀v. r = SOME (Return v) ⇒ shape_of v = return_sh) ∧
                                                             Q (NONE,set_kvar k v rv (t with locals := s.locals))
                              | SOME (Exception eid' exn) => if eid' = eid then
                                                               FLOOKUP s.eshapes eid = SOME (shape_of exn) ∧
-                                                              is_valid_value s.locals evar exn ∧
+                                                              is_valid_value s Local evar exn ∧
                                                               hoare (λs'. s' = set_var evar exn (s' with locals := s.locals)) hp Q
                                                             else
                                                               Q (SOME (Exception eid' exn),empty_locals t)
@@ -702,11 +727,12 @@ QED
 
 Definition standalonecall_contract_def[simp]:
   standalonecall_contract P fname argexps Q s =
-           let (p,lcls) = THE (lookup_code s.code fname (THE (OPT_MMAP (eval s) argexps)))
+           let (p,lcls,return_sh) = THE (lookup_code s.code fname (THE (OPT_MMAP (eval s) argexps)))
            in hoare (λs'. s'.locals = lcls ∧ P (s' with <|locals := s.locals; clock := s.clock|>))
                     p
                     (λ(r,t). case r of
-                             | SOME (Return rv)         => Q (NONE,t with locals := s.locals)
+                             | SOME (Return rv)         => (∀v. r = SOME (Return v) ⇒ shape_of v = return_sh) ∧
+                                                           Q (NONE,t with locals := s.locals)
                              | SOME (Exception eid exn) => Q (SOME (Exception eid exn),empty_locals t)
                              | SOME (FinalFFI f)        => Q (SOME (FinalFFI f),empty_locals t)
                              | _                        => F)
@@ -737,14 +763,15 @@ QED
 
 Definition standalonecall_handler_contract_def[simp]:
   standalonecall_handler_contract P fname argexps (eid,evar,hp) Q s =
-           let (p,lcls) = THE (lookup_code s.code fname (THE (OPT_MMAP (eval s) argexps)))
+           let (p,lcls,return_sh) = THE (lookup_code s.code fname (THE (OPT_MMAP (eval s) argexps)))
            in hoare (λs'. s'.locals = lcls ∧ P (s' with <|locals := s.locals; clock := s.clock|>))
                     p
                     (λ(r,t). case r of
-                             | SOME (Return rv)          => Q (NONE,t with locals := s.locals)
+                             | SOME (Return rv)          => (∀v. r = SOME (Return v) ⇒ shape_of v = return_sh) ∧
+                                                            Q (NONE,t with locals := s.locals)
                              | SOME (Exception eid' exn) => if eid' = eid then
                                                               FLOOKUP s.eshapes eid = SOME (shape_of exn) ∧
-                                                              is_valid_value s.locals evar exn ∧
+                                                              is_valid_value s Local evar exn ∧
                                                               hoare (λs'. s' = set_var evar exn (s' with locals := s.locals)) hp Q
                                                             else
                                                               Q (SOME (Exception eid' exn),empty_locals t)
@@ -791,11 +818,13 @@ QED
 
 Definition deccall_contract_def[simp]:
   deccall_contract P f e v sh P' Q s = 
-           let (p,lcls) = THE (lookup_code s.code f (THE (OPT_MMAP (eval s) e)))
+           let (p,lcls,return_sh) = THE (lookup_code s.code f (THE (OPT_MMAP (eval s) e)))
            in hoare (λs'. s'.locals = lcls ∧ P (s' with <|locals := s.locals; clock := s.clock|>))
                     p
                     (λ(r,t). case r of
-                             | SOME (Return rv)         => shape_of rv = sh ∧ P' (set_var v rv (t with locals := s.locals))
+                             | SOME (Return rv)         => shape_of rv = sh ∧
+                                                           (∀v. r = SOME (Return v) ⇒ shape_of v = return_sh) ∧
+                                                           P' (set_var v rv (t with locals := s.locals))
                              | SOME (Exception eid exn) => Q (SOME (Exception eid exn),empty_locals t)
                              | SOME (FinalFFI f)        => Q (SOME (FinalFFI f),empty_locals t)
                              | _                        => F)
@@ -843,7 +872,7 @@ End
 Definition extcall_ffi_contract[simp]:
   extcall_ffi_contract ffi_index cnfptr cnflen inptr inlen Q s =
                     hoareFFI s
-                    (ExtCall (explode ffi_index))
+                    (ExtCall ffi_index)
                     (THE (read_bytearray (the_eval_vw cnfptr s) (w2n (the_eval_vw cnflen s)) (mem_load_byte s.memory s.memaddrs s.be)))
                     (THE (read_bytearray (the_eval_vw inptr s)  (w2n (the_eval_vw inlen s))  (mem_load_byte s.memory s.memaddrs s.be)))
                     (λt output. Q (NONE, s with <|memory := write_bytearray (the_eval_vw inptr s) output s.memory s.memaddrs s.be; ffi := t|>))
@@ -867,4 +896,3 @@ Proof
   >> rpt (first_x_assum $ drule_then assume_tac)
   >> gvs[the_eval_vw_def,the_eval_def]
 QED
-
